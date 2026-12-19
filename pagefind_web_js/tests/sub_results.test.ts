@@ -19,7 +19,7 @@ test("explicit anchor titles create sub results", (t) => {
     weighted_locations: [{ weight: 1, balanced_score: 1, location: 1 }],
   } as PagefindSearchFragment;
 
-  const results = calculate_sub_results(fragment, 30);
+  const results = calculate_sub_results(fragment, 30, "", "", "");
 
   t.is(results.length, 1);
   t.is(results[0].title, "Installation");

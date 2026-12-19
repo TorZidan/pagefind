@@ -3,6 +3,8 @@ import { build_excerpt, calculate_excerpt_region } from "./excerpt";
 export const calculate_sub_results = (
   fragment: PagefindSearchFragment,
   desired_excerpt_length: number,
+  search_term: string,
+  de_stemmed_search_term: string,
   ellipsis: string
 ): PagefindSubResult[] => {
   const effective_url = fragment.meta?.url || fragment.url;
@@ -42,6 +44,8 @@ export const calculate_sub_results = (
         excerpt_start,
         excerpt_length,
         current_anchor.locations,
+        search_term.toLowerCase(),
+        de_stemmed_search_term.toLowerCase(),
         current_anchor_position,
         end_range,
         ellipsis

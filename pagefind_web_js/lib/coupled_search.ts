@@ -4,7 +4,7 @@ declare var pagefind_version: string;
 import type * as internal from "pagefindWebInternal";
 
 import gunzip from "./gz.js";
-import { build_excerpt, calculate_excerpt_region } from "./excerpt";
+import { build_excerpt, calculate_excerpt_region, de_stem } from "./excerpt";
 import { calculate_sub_results } from "./sub_results.js";
 
 const asyncSleep = async (ms = 100) => {
@@ -455,6 +455,7 @@ export class PagefindInstance {
     groupHash: string = "",
     weighted_locations: PagefindWordLocation[] = [],
     search_term: string,
+    de_stemmed_search_term: string,
   ) {
     let fragment = (await this.cachedLoad(this.loaded_fragments, hash, () =>
       this._loadFragment(hash, groupHash),
@@ -485,6 +486,8 @@ export class PagefindInstance {
       excerpt_start,
       this.excerptLength,
       fragment.locations,
+      search_term.toLowerCase(),
+      de_stemmed_search_term.toLowerCase(),
       undefined,
       undefined,
       this.excerptEllipsis,
@@ -495,6 +498,8 @@ export class PagefindInstance {
     fragment.sub_results = calculate_sub_results(
       fragment,
       this.excerptLength,
+      search_term,
+      de_stemmed_search_term,
       this.excerptEllipsis,
     );
 
@@ -607,6 +612,7 @@ export class PagefindInstance {
     options: PagefindSearchOptions = {},
   ): Promise<PagefindSearchResults | null> {
     options = {
+      // Fork: change to "true" to enable verbose logging of the search process, which can help with debugging and understanding how the search operates.
       verbose: false,
       filters: {},
       sort: {},
@@ -791,7 +797,13 @@ export class PagefindInstance {
         score: result.s * this.indexWeight,
         words: locations,
         data: async () =>
-          await this.loadFragment(result.p, result.g, weighted_locations, term),
+          await this.loadFragment(
+            result.p,
+            result.g,
+            weighted_locations,
+            term,
+            de_stem(term),
+          ),
       };
 
       if (result.params) {

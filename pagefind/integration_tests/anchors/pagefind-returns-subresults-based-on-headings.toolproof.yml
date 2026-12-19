@@ -20,7 +20,7 @@ steps:
 
       toolproof.assert_eq(val.innerHTML, `/dog/#h1: PageTwo, from Pagefind /
       'PageTwo, from Pagefind. Some text nested under the h1. Words in spans
-      should be <mark>extracted.</mark> Some text nested under the p with
+      should be <mark>extracted</mark>. Some text nested under the p with
       spans.'`);
   - step: In my browser, I evaluate {js}
     js: >-
@@ -28,7 +28,7 @@ steps:
       toolproof.querySelector("[data-search]>ul>li:nth-of-type(2)");
 
       toolproof.assert_eq(val.innerHTML, `/dog/#h2_hrefs: Links should be
-      extracted / 'should be <mark>extracted.</mark> Some text nested under the
+      extracted / 'should be <mark>extracted</mark>. Some text nested under the
       h2. Text that is bold or italic should be <mark>extracted</mark> Some text
       nested under the span. Text containing nested IDs should
       <mark>extract</mark>'`);

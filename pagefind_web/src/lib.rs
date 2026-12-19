@@ -14,6 +14,7 @@ mod filter_index;
 mod index;
 mod json;
 mod metadata;
+mod partial_word;
 mod search;
 mod util;
 

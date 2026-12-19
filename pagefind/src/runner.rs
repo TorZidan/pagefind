@@ -1,5 +1,6 @@
 //! The full Pagefind indexer as run by the CLI.
 
+use crate::fossick::enable_debug_prints;
 use crate::options::SearchOptions;
 #[cfg(feature = "serve")]
 use crate::serve;
@@ -65,6 +66,13 @@ pub async fn run_indexer() -> Result<()> {
                 Ok(o) => o,
                 Err(e) => return Err(e),
             };
+
+            if !(config.service || config.quiet || config.silent) {
+                // Fork: print the search options in a human-readable format, for debugging purposes. The {:#?} syntax pretty-prints the options struct, making it easier to read.
+                // Not in service mode, where stdout carries the IPC messages, nor with --quiet or --silent.
+                println!("{:#?}", options);
+                enable_debug_prints();
+            }
 
             if config.service {
                 run_service().await;

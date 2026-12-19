@@ -8,11 +8,11 @@ steps:
   - step: I have a "public/r2/index.html" file with the content {html}
     html: >-
       <!DOCTYPE html><html lang="en"><head></head><body><p>Two references to
-      SomeLongFiveWordAntelope SomeLongFiveWordAntelope</p></body></html>
+      Some-Long-Five-Word-Antelope Some-Long-Five-Word-Antelope</p></body></html>
   - step: I have a "public/r3/index.html" file with the content {html}
     html: >-
       <!DOCTYPE html><html lang="en"><head></head><body><p>A single reference to
-      the TwoAntelope</p></body></html>
+      the Two-Antelope</p></body></html>
   - macro: I run Pagefind
   - step: stdout should contain "Running Pagefind"
   - step: I serve the directory "public"

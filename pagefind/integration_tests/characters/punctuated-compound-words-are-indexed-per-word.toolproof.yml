@@ -66,6 +66,7 @@ steps:
     js: |-
       let val = await toolproof.querySelector("[data-result]");
       toolproof.assert_eq(val.innerHTML, `/period/, /period/`);
+  # camelCase words are only indexed whole, so "web" and "component" find nothing
   - step: In my browser, I evaluate {js}
     js: >-
       let pagefind = await import("/pagefind/pagefind.js");
@@ -84,7 +85,7 @@ steps:
   - step: In my browser, I evaluate {js}
     js: |-
       let val = await toolproof.querySelector("[data-result]");
-      toolproof.assert_eq(val.innerHTML, `/camel/, /camel/, /camel/`);
+      toolproof.assert_eq(val.innerHTML, `/camel/`);
   - step: In my browser, I evaluate {js}
     js: >-
       let pagefind = await import("/pagefind/pagefind.js");

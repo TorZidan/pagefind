@@ -50,15 +50,15 @@ test.serial('a failed fragment group fetch is retried by a later search', async 
         return new Response(new TextEncoder().encode(`pagefind_dcd${group_body}`), { status: 200 });
     };
 
-    await t.throwsAsync(() => instance.loadFragment("aaa", "en_group_bbb"));
+    await t.throwsAsync(() => instance.loadFragment("aaa", "en_group_bbb", [], "", ""));
 
     // A different page from the same group must refetch the group, not reuse the failure
-    const fragment = await instance.loadFragment("ccc", "en_group_bbb");
+    const fragment = await instance.loadFragment("ccc", "en_group_bbb", [], "", "");
     t.is(fragment.url, "/grouped/");
     t.is(fetches.length, 2);
     t.is(fetches[1], "/pagefind/fragment/en_group_bbb.pf_fragment");
 
     // Both pages are then served from the single cached group fetch
-    await instance.loadFragment("aaa", "en_group_bbb");
+    await instance.loadFragment("aaa", "en_group_bbb", [], "", "");
     t.is(fetches.length, 2);
 });

@@ -28,4 +28,4 @@ steps:
       let val = await toolproof.querySelector("[data-result]");
 
       toolproof.assert_eq(val.innerHTML, `/doc/ • a doc about
-      &lt;mark&gt;installation.&lt;/mark&gt;`);
+      &lt;mark&gt;installat&lt;/mark&gt;ion.`);

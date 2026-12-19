@@ -1,4 +1,4 @@
-name: Word Stemming > Searching will backtrack a word to find a prefix
+name: Word Stemming > Searching will not backtrack a word to find a prefix
 steps:
   - ref: ./background.toolproof.yml
   - step: I have a "public/doc/index.html" file with the content {html}
@@ -27,5 +27,4 @@ steps:
     js: >-
       let val = await toolproof.querySelector("[data-result]");
 
-      toolproof.assert_eq(val.innerHTML, `/doc/ • a &lt;mark&gt;doc&lt;/mark&gt;
-      about installation.`);
+      toolproof.assert_eq(val.innerHTML, ``);

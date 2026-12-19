@@ -33,6 +33,7 @@ lazy_static! {
 
 pub mod parser;
 mod splitting;
+pub(crate) use splitting::enable_debug_prints;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FossickedWord {

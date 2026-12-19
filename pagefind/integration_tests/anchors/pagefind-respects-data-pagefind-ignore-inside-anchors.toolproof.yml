@@ -19,4 +19,4 @@ steps:
       toolproof.querySelector("[data-search]>ul>li:nth-of-type(1)");
 
       toolproof.assert_eq(val.innerHTML, `/repr/#repr-heading: My Heading about
-      Symbiosis / 'My Heading about <mark>Symbiosis.</mark>'`);
+      Symbiosis / 'My Heading about <mark>Symbiosis</mark>.'`);

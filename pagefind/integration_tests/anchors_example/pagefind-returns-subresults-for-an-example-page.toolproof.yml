@@ -20,7 +20,7 @@ steps:
       toolproof.querySelector("[data-search]>ul>li:nth-of-type(1)");
 
       toolproof.assert_eq(val.innerHTML, `/installation/: Installing and running
-      Pagefind / 'and running <mark>Pagefind.</mark> <mark>Pagefind</mark>
+      Pagefind / 'and running <mark>Pagefind</mark>. <mark>Pagefind</mark>
       is'`);
   - step: In my browser, I evaluate {js}
     js: >-

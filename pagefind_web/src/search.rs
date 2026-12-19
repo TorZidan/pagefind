@@ -5,7 +5,7 @@ use std::{
     ops::{Add, AddAssign, Div},
 };
 
-use crate::{util::*, PageWord, RankingWeights, WordData};
+use crate::{partial_word::find_shorter_word, util::*, PageWord, RankingWeights, WordData};
 use bit_set::BitSet;
 use pagefind_stem::Stemmer;
 
@@ -456,6 +456,7 @@ impl SearchIndex {
         let mut maps = Vec::new();
         let mut words: Vec<MatchingPageWord> = Vec::new();
         let split_term = stems_from_term(term);
+        let raw_terms: Vec<&str> = term.split(' ').collect();
         let original_terms: Vec<&str> = original_query.split(' ').collect();
         // Track combined page count for each original query term.
         // We use this to calculate a true-minimum IDF score when ranking,
@@ -466,7 +467,8 @@ impl SearchIndex {
             let original_term = original_terms.get(term_idx).copied().unwrap_or("");
 
             let mut word_maps = Vec::new();
-            for (word, word_data) in self.find_word_extensions(&term) {
+            let raw_term = raw_terms.get(term_idx).copied().unwrap_or(term);
+            for (word, word_data) in self.find_word_extensions(term, raw_term) {
                 let length_differential: u8 = (word.len().abs_diff(term.len()) + 1)
                     .try_into()
                     .unwrap_or(std::u8::MAX);
@@ -829,30 +831,31 @@ impl SearchIndex {
         (unfiltered_results, pages, verbose_query_idfs)
     }
 
-    fn find_word_extensions(&self, term: &str) -> Vec<(&String, &WordData)> {
+    /// Finds the indexed words that start with the stemmed `term`.
+    /// `raw_term` is the same term before stemming.
+    fn find_word_extensions(&self, term: &str, raw_term: &str) -> Vec<(&String, &WordData)> {
         let mut extensions = vec![];
-        let mut longest_prefix = None;
         for (key, results) in self.words.iter() {
             if key.starts_with(term) {
                 debug!({
                     format! {"Adding {:#?} to the query", key}
                 });
                 extensions.push((key, results));
-            } else if term.starts_with(key)
-                && key.len() > longest_prefix.map(String::len).unwrap_or_default()
-            {
-                longest_prefix = Some(key);
             }
         }
+        // Fork: upstream falls back to any indexed word that is a prefix of the query term here,
+        // e.g. "basic" when searching "basicsdfsdfsdf...". See partial_word.rs for what still matches.
         if extensions.is_empty() {
-            debug!({ "No word extensions found, checking the inverse" });
-            if let Some(longest_prefix) = longest_prefix {
-                if let Some(results) = self.words.get(longest_prefix) {
-                    debug!({
-                        format! {"Adding the prefix {:#?} to the query", longest_prefix}
-                    });
-                    extensions.push((longest_prefix, results));
-                }
+            debug!({ "No word extensions found, checking for a partly typed word" });
+            let stemmer = Stemmer::try_create_default().ok();
+            let shorter_word = find_shorter_word(raw_term, stemmer.as_ref(), |word| {
+                self.words.contains_key(word)
+            });
+            if let Some(entry) = shorter_word.and_then(|word| self.words.get_key_value(&word)) {
+                debug!({
+                    format! {"Adding the shorter word {:#?} to the query", entry.0}
+                });
+                extensions.push(entry);
             }
         }
         extensions
@@ -958,5 +961,38 @@ mod tests {
 
         let (_, pages) = index.exact_term("cafe latte", "cafe latte", None, true);
         assert!(pages.is_empty());
+    }
+
+    // Fork: an indexed word that is only a prefix of the query term must not match
+    #[test]
+    fn word_extensions_do_not_fall_back_to_shorter_words() {
+        let word = || WordData {
+            pages: vec![],
+            additional_variants: vec![],
+        };
+        let index = SearchIndex {
+            web_version: "test",
+            playground_mode: false,
+            generator_version: None,
+            pages: vec![],
+            average_page_length: 0.0,
+            chunks: vec![],
+            filter_chunks: BTreeMap::new(),
+            words: BTreeMap::from([("basic".to_string(), word()), ("basics".to_string(), word())]),
+            filters: BTreeMap::new(),
+            sorts: BTreeMap::new(),
+            meta_fields: vec![],
+            ranking_weights: crate::RankingWeights::default(),
+        };
+        let matches = |term: &str| -> Vec<String> {
+            index
+                .find_word_extensions(term, term)
+                .into_iter()
+                .map(|(word, _)| word.clone())
+                .collect()
+        };
+
+        assert_eq!(matches("basic"), vec!["basic", "basics"]);
+        assert!(matches("basicsdfsdf").is_empty());
     }
 }

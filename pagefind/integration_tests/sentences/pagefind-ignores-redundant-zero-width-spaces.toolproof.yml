@@ -26,4 +26,4 @@ steps:
   - step: In my browser, I evaluate {js}
     js: |-
       let val = await toolproof.querySelector("[data-result]");
-      toolproof.assert_eq(val.innerHTML, `Hello <mark>World.</mark>`);
+      toolproof.assert_eq(val.innerHTML, `Hello <mark>W</mark>orld.`);

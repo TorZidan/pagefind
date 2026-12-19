@@ -1,9 +1,10 @@
-use convert_case::{Case, Casing};
+// Fork: disabled the line ".to_case(Case::Lower)", so this is not needed:    use convert_case::{Case, Casing};
 use emojis;
 use hashbrown::HashSet;
 use lazy_static::lazy_static;
 use pagefind_stem::Stemmer;
 use regex::Regex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -12,6 +13,19 @@ const MAX_DOTTED_TAIL_CHARS: usize = 64;
 
 lazy_static! {
     static ref EMOJI: Regex = Regex::new("\\p{Emoji}").unwrap();
+}
+
+// Fork: turns on the debugging println!s in this file. Off by default, and only enabled by the CLI:
+// in service mode (the Node and Python APIs) stdout carries the IPC messages and is locked
+// by the service's writer thread, so a println! there would hang the indexer.
+static DEBUG_PRINTS: AtomicBool = AtomicBool::new(false);
+
+pub fn enable_debug_prints() {
+    DEBUG_PRINTS.store(true, Ordering::Relaxed);
+}
+
+fn debug_prints_enabled() -> bool {
+    DEBUG_PRINTS.load(Ordering::Relaxed)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,13 +65,28 @@ pub fn get_indexable_words(
         });
     }
 
+    // Fork: this identifies if this is a "compound word" that should be split into parts,
+    // (and each part should be indexed separately, in addition to the full word).
+    // We check if the raw word contains any non-alphanumeric characters (e.g., hyphens, underscores, etc.),
+    // or if it contains uppercase letters after the first character (indicating camelCase).
+    // If either of these conditions is true, we consider it a compound word.
     let possibly_compound = raw_word.chars().any(|c| !c.is_alphanumeric())
         || raw_word.chars().skip(1).any(|c| c.is_uppercase());
 
     if !possibly_compound {
+        // Fork: print this:
+        if debug_prints_enabled() && raw_word.to_lowercase().contains("ram") {
+            println!(
+                "raw: {}; normalized: {}; Returning results early : {:?}",
+                raw_word, normalized_word, results
+            );
+        }
         return results;
     }
 
+    // word_parts is a string of words separated by spaces, obtained by splitting the raw word on punctuation
+    // (but no longer on camelCase boundaries, see get_discrete_words).
+    // Below we split it into individual words and index each part separately (after stemming), marking them as compound parts.
     let (word_parts, extras) = get_discrete_words(raw_word);
     if !normalized_word.is_empty()
         && (word_parts.contains(|c: char| c.is_whitespace())
@@ -95,6 +124,14 @@ pub fn get_indexable_words(
                 is_compound_part: false,
             });
         }
+    }
+
+    // Fork: print this:
+    if debug_prints_enabled() && raw_word.to_lowercase().contains("ram") {
+        println!(
+            "raw: {}; normalized: {}; results : {:?}",
+            raw_word, normalized_word, results
+        );
     }
 
     results
@@ -175,6 +212,8 @@ pub fn get_indexable_cross_bigram(
     Some(bigram)
 }
 
+// Fork: Strips the raw_word of any white space or punctuation (except for those in include_characters)
+// and lowercases it, preparing it for stemming and indexing.
 fn normalize_word(raw_word: &str, include_characters: &[char]) -> String {
     let mut normalized_word = String::with_capacity(raw_word.len());
     for mut c in raw_word.chars() {
@@ -183,6 +222,9 @@ fn normalize_word(raw_word: &str, include_characters: &[char]) -> String {
             c.make_ascii_lowercase();
             if c.is_uppercase() {
                 // Non-ascii uppercase can lower to multiple chars
+                // Fork: If the character is still "uppercase" after the ASCII check, it means it's a non-ascii character.
+                // c.to_lowercase() returns an iterator.
+                // The extend method consumes that iterator, correctly handling those multi-character expansions.
                 normalized_word.extend(c.to_lowercase());
             } else {
                 normalized_word.push(c);
@@ -353,13 +395,23 @@ fn has_decomposition(word: &str) -> bool {
     })
 }
 
+// Fork: used ONLY if this word is a compound word (e.g., contains hyphens, underscores, camelCase, etc).
+// It splits the word into discrete parts, and each part is added to the index as well.
+// For example, "three-antelopes" becomes "three antelopes", and "threeantelop", "three", and "antelop"
+// are all indexed separately (after stemming). "ThreeAntelopes" is only indexed as "threeantelop".
 fn get_discrete_words<S: AsRef<str>>(s: S) -> (String, Option<Vec<String>>) {
     let mut extras = None;
 
+    // Fork: upstream also splits camelCase words here, using ".to_case(Case::Lower)". Examples:
+    //  - ThreeAntelopes becomes three antelopes.
+    //  - WKWebVIEWComponent becomes wk web view component.
+    // That is disabled, by replacing it with ".to_lowercase()".
+    // The "replace()" line replaces all ASCII punctuation with spaces,
+    // so that "these-words-are-hyphenated" becomes "these words are hyphenated".
     let words = s
         .as_ref()
         .replace(|c: char| c.is_ascii_punctuation(), " ")
-        .to_case(Case::Lower)
+        .to_lowercase() // Fork: disabled camel case splitting by replacing ".to_case(Case::Lower)" with this.
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
@@ -430,7 +482,8 @@ mod tests {
         let kebab_results = get_indexable_words("three-antelopes", stemmer.as_ref(), &[]);
         let snake_results = get_indexable_words("three_antelopes", stemmer.as_ref(), &[]);
 
-        assert_eq!(camel_results, expected);
+        // Fork: camelCase words are indexed whole, without their parts
+        assert_eq!(camel_results, expected[..1]);
         assert_eq!(kebab_results, expected);
         assert_eq!(snake_results, expected);
     }
@@ -482,7 +535,7 @@ mod tests {
         let input = "WKWebVIEWComponent";
         assert_eq!(
             get_discrete_words(input),
-            ("wk web view component".into(), None)
+            ("wkwebviewcomponent".into(), None)
         );
     }
 
@@ -512,7 +565,7 @@ mod tests {
         let input = "<FormComponent data-pagefind-meta='[key:(value)]'>";
         assert_eq!(
             get_discrete_words(input),
-            ("form component data pagefind meta key value".into(), None)
+            ("formcomponent data pagefind meta key value".into(), None)
         );
     }
 

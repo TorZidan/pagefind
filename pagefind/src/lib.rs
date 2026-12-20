@@ -129,7 +129,18 @@ impl SearchState {
         result
     }
 
+    /// Builds the indexes, and keeps the parsed pages so that more can be added and built later.
     pub async fn build_indexes(&mut self) -> Result<()> {
+        self.build_indexes_from_pages(true).await
+    }
+
+    /// Builds the indexes, and frees the parsed pages along the way.
+    /// On large sites, this needs far less memory than build_indexes.
+    pub async fn build_indexes_once(&mut self) -> Result<()> {
+        self.build_indexes_from_pages(false).await
+    }
+
+    async fn build_indexes_from_pages(&mut self, keep_pages: bool) -> Result<()> {
         let log = &self.options.logger;
 
         let used_custom_body = self.fossicked_pages.iter().any(|page| page.has_custom_body);
@@ -163,20 +174,32 @@ impl SearchState {
 
         log.status("[Reading languages]");
 
-        let pages_with_data = self.fossicked_pages.iter().filter(|d| {
+        let has_data = |d: &FossickedData| {
             if used_custom_body && !d.has_custom_body && !d.force_inclusion {
                 return false;
             }
             !d.word_data.is_empty()
-        });
+        };
+        let pages_with_data: Vec<FossickedData> = if keep_pages {
+            self.fossicked_pages
+                .iter()
+                .filter(|d| has_data(d))
+                .cloned()
+                .collect()
+        } else {
+            std::mem::take(&mut self.fossicked_pages)
+                .into_iter()
+                .filter(|d| has_data(d))
+                .collect()
+        };
 
         let mut language_map: HashMap<String, Vec<fossick::FossickedData>> = HashMap::new();
         for page in pages_with_data {
             let language = page.language.clone();
             if let Some(lang_pages) = language_map.get_mut(&language) {
-                lang_pages.push(page.clone());
+                lang_pages.push(page);
             } else {
-                language_map.insert(language, vec![page.clone()]);
+                language_map.insert(language, vec![page]);
             }
         }
 

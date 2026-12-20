@@ -98,18 +98,19 @@ pub async fn run_indexer() -> Result<()> {
                         );
                 }
 
-                runner.build_indexes().await?;
+                // Checked before building, which frees the pages.
+                let has_default_ui = runner
+                    .fossicked_pages
+                    .iter()
+                    .any(|p| p.has_default_ui_reference);
+
+                runner.build_indexes_once().await?;
                 _ = &runner.write_files(None).await;
 
                 if use_old_bundle {
                     let old_bundle_location = options.site_source.join("_pagefind");
                     _ = &runner.write_files(Some(old_bundle_location)).await;
                 }
-
-                let has_default_ui = runner
-                    .fossicked_pages
-                    .iter()
-                    .any(|p| p.has_default_ui_reference);
 
                 if has_default_ui {
                     logger.status(&crate::logging::boxed(

@@ -44,6 +44,35 @@ Trailing punctuation is therefore outside the mark in cases 1 and 2. `build_exce
 - `pagefind_web_js/lib/coupled_search.ts`: only a comment. `verbose` defaults to `false`, as upstream (the old
   checkout had `true`). Pass `{ verbose: true }` to `search()` to log searches to the browser console.
 
+## Less memory while indexing
+
+The CLI needed about 27 times the size of the text in memory: 3.2 GB for 120 MB of text, and more than 40 GB
+for 2 GB. It now needs about half, with the same result: the index files are identical, byte for byte.
+
+| Text indexed | Before | After |
+| --- | --- | --- |
+| 120 MB (Apple) | 3.2 GB | 1.5 GB |
+| 1.1 GB (magazines) | - | 16 GB |
+| 2 GB (DEC) | over 40 GB, stopped by the limit | 27 GB |
+
+Unlike the changes above, these are not marked with `Fork:` comments. The causes, and their fixes:
+
+1. **Every page was kept twice.** `build_indexes()` in `pagefind/src/lib.rs` grouped the pages by language
+   with `page.clone()`, while the originals stayed in `fossicked_pages`. The CLI now calls the new
+   `build_indexes_once()`, which moves the pages instead, so each one is freed once it has been processed.
+   `build_indexes()` still keeps them, because the Node and Python APIs (service mode) can add pages and build
+   again. `runner.rs` checks `has_default_ui_reference` before building, as the pages are gone afterwards.
+2. **The results of all pages existed at once.** `build_indexes()` in `pagefind/src/index/mod.rs` processed all
+   pages in parallel, and merged their word maps only when all were done. It now processes them in batches of
+   `PAGES_PER_BATCH` (256), and merges each batch before starting the next. The order of the merge is the same.
+3. **Room for four places per word.** A word on a page is usually there once, but the first push to an empty
+   `Vec` reserves room for four entries of 56 bytes. `reserve_exact(1)` is now called first.
+4. **Two smaller copies:** `chunk_index()` cloned each finished chunk of words (now `std::mem::take()`), and
+   sorted by a cloned copy of each word (now `sort_by()` with a comparison).
+
+Much of the remaining memory is the index itself, with at least 4 bytes per word position, which an index
+built in memory needs anyway. Collections much larger than 2 GB of text should be split into several indexes.
+
 ## Differences from the old checkout
 
 - The Rust debug prints are off in service mode (the Node and Python APIs), where stdout carries the
@@ -91,6 +120,9 @@ Unit tests:
   `--features en`, so `just test` has an extra command for them.
 - `excerpt.test.ts`: new arguments, punctuation outside the mark, new tests for highlighting, escaped HTML and `de_stem()`.
 - `sub_results.test.ts`, `fetch_failures.test.ts`: new arguments.
+
+The memory changes have no new tests: the unit tests of `pagefind` pass, and the index of a real site (801 PDFs, 1,521
+files) was compared with that of the version before, byte for byte.
 
 Integration tests (`pagefind/integration_tests`):
 - Highlighting: expected `<mark>` positions, in `anchors`, `anchors_example`, `metadata`, `sentences` and
